@@ -26,7 +26,11 @@ class BaseClient {
     //HttpHeaders.contentTypeHeader: 'application/json',
   };
   //GET METHOD
-  static Future<dynamic> get(String api, {Map<String, String>? map}) async {
+  static Future<dynamic> get(
+    String api, {
+    Map<String, String>? map,
+    Duration timeout = const Duration(seconds: timeDuration),
+  }) async {
     String bearerToken = await token;
     String queryString = Uri(queryParameters: map ?? {}).query;
     var uri;
@@ -46,7 +50,7 @@ class BaseClient {
                 HttpHeaders.authorizationHeader: 'Bearer $bearerToken',
               },
             )
-            .timeout(const Duration(seconds: timeDuration));
+            .timeout(timeout);
         return _processResponse(response);
       } on SocketException catch (e) {
         // Keep the real cause (e.g. "Failed host lookup") in the message.
@@ -61,7 +65,11 @@ class BaseClient {
   }
 
   //POST METHOD
-  static Future<dynamic> post(String api, {dynamic body}) async {
+  static Future<dynamic> post(
+    String api, {
+    dynamic body,
+    Duration timeout = const Duration(seconds: timeDuration),
+  }) async {
     String bearerToken = await token;
 
     var uri = Uri.parse(AppConfig.baseUrl + api);
@@ -77,7 +85,7 @@ class BaseClient {
               },
               body: body != null ? json.encode(body) : null,
             )
-            .timeout(const Duration(seconds: timeDuration));
+            .timeout(timeout);
         // print(response.statusCode);
         // print(response.body);
         return _processResponse(response);

@@ -41,16 +41,20 @@ class PrinterPlugin(
         return text.any { it.code in 0x0D00..0x0D7F }
     }
 
-    private fun printLine(text: String) {
+    private fun printLine(text: String, centered: Boolean = false) {
         if (text.isEmpty()) return
+        // ESC a 1 centres both plain text and raster images on the paper;
+        // reset to left afterwards so the rest of the receipt is unaffected.
+        if (centered) usbDriver?.write(PrintCmd.SetAlignment(1))
         if (containsMalayalam(text)) {
-            printTextAsBitmap(text)
+            printTextAsBitmap(text, centered)
         } else {
             usbDriver?.write(PrintCmd.PrintString(text, 0))
         }
+        if (centered) usbDriver?.write(PrintCmd.SetAlignment(0))
     }
 
-    private fun printTextAsBitmap(text: String) {
+    private fun printTextAsBitmap(text: String, centered: Boolean = false) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 24f
@@ -63,11 +67,13 @@ class PrinterPlugin(
         val maxLineWidthPx = 256
         val padding = 10
 
+        // Lay the text out inside the padded area (so it isn't clipped on the
+        // right) and centre it within the bitmap when requested.
         val layout = StaticLayout(
             text,
             paint,
-            maxLineWidthPx,
-            Layout.Alignment.ALIGN_NORMAL,
+            maxLineWidthPx - padding * 2,
+            if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL,
             1f,
             0f,
             false
@@ -215,9 +221,9 @@ val templePlace =  call.argument<String>("templePlace") ?: ""
 
   usbDriver?.write(PrintCmd.SetClean())
 
-printLine(temple.uppercase())
-printLine(templeAddress)
-printLine(templePlace)
+printLine(temple.uppercase(), centered = true)
+printLine(templeAddress, centered = true)
+printLine(templePlace, centered = true)
 
 usbDriver?.write(PrintCmd.PrintFeedline(1))
 

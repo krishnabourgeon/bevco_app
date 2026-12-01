@@ -187,6 +187,9 @@ class ServiceConfig {
     Result res = await BaseClient.post(
       'save-bill',
       body: saveBillBody.toJson(),
+      // Runs after the customer has already paid - give the server longer
+      // than the default 20 s before giving up.
+      timeout: const Duration(seconds: 60),
     );
     if (res.isError) {
       ErrorResponseModel errorResponseModel = ErrorResponseModel(

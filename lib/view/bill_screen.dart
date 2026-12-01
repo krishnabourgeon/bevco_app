@@ -877,6 +877,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:kiosk/app_colors.dart';
+import 'package:kiosk/models/dummy_products.dart';
 import 'package:provider/provider.dart';
 import 'package:kiosk/app_header.dart';
 import 'package:kiosk/confirm_dialog.dart';
@@ -913,11 +914,25 @@ class _BillScreenState extends State<BillScreen> {
   int _pendingLookups = 0; // API calls currently in flight
   bool _loading = false;
 
+  // @override
+  // void initState() {
+  //   super.initState();
+  //   HardwareKeyboard.instance.addHandler(_onKey);
+  // }
+
+
+
+
   @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
-  }
+void initState() {
+  super.initState();
+  HardwareKeyboard.instance.addHandler(_onKey);
+
+  // // TESTING: show dummy products without scanning.
+  // if (kUseDummyProducts) {
+  //   _items.addAll(dummyTestCart);
+  // }
+}
 
   @override
   void dispose() {

@@ -592,6 +592,9 @@ Future<void> getCounter() async {
   Future<void> saveBill({
     Function? onSuccess,
     Function? onFailure,
+    // Called when the request throws (timeout, network, HTTP error). On a
+    // timeout the server may still have saved the bill.
+    void Function(Object error)? onError,
     String? transid,
     int? paymentMode,
     bool enableLoaderState = false,
@@ -639,7 +642,11 @@ Future<void> getCounter() async {
         debugPrint('exception in save bill: $e');
         if (enableLoaderState) updateBtnLoader(false);
         if (!enableLoaderState) updateLoadState(LoaderState.loaded);
-        Helpers.successToast('Internal Server Error...');
+        if (onError != null) {
+          onError(e);
+        } else {
+          Helpers.successToast('Internal Server Error...');
+        }
       }
     }
   }
