@@ -3471,13 +3471,13 @@ class _PreviewScreenState extends State<PreviewScreen> {
                           ),
                         ],
                       ),
-                      ValueListenableBuilder<bool>(
+                     ValueListenableBuilder<bool>(
                         valueListenable: isEnabled,
                         builder: (context, value, child) => InkWell(
                           // With payment (Worldline):
-                        // onTap: () => _onContinuePressedWithPayment(home),
+                        onTap: () => _onContinuePressedWithPayment(home),
                           // Testing without payment (no-payment flow is commented out above):
-                          onTap: () => _onContinuePressed(home),
+                          // onTap: () => _onContinuePressed(home),
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(27.r),
