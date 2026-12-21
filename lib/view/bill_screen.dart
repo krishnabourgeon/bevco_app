@@ -927,7 +927,7 @@ void initState() {
   super.initState();
   HardwareKeyboard.instance.addHandler(_onKey);
 
-  // // TESTING: show dummy products without scanning.
+  // // // // TESTING: show dummy products without scanning.
   // if (kUseDummyProducts) {
   //   _items.addAll(dummyTestCart);
   // }

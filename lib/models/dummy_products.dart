@@ -45,7 +45,7 @@ const dummyTestCart = <CartItem>[
       barcode: '166482016',
       name: 'MAGIC MOMENTS PREMIUM GRAIN VODKA 750 ML',
       category: 'Beverages',
-      price: 1120,
+      price: 1,
       productId: 2449,
       categoryId: 3,
     ),
