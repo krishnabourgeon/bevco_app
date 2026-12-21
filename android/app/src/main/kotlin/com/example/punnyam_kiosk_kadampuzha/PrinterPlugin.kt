@@ -1,10 +1,12 @@
-package com.example.punnyam_kiosk_kadampuzha
+package com.example.bevco_app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.hardware.usb.UsbManager
 import android.text.Layout
 import android.text.StaticLayout
@@ -41,23 +43,19 @@ class PrinterPlugin(
         return text.any { it.code in 0x0D00..0x0D7F }
     }
 
-    private fun printLine(text: String, centered: Boolean = false) {
+    private fun printLine(text: String, center: Boolean = false, textSize: Float = 24f) {
         if (text.isEmpty()) return
-        // ESC a 1 centres both plain text and raster images on the paper;
-        // reset to left afterwards so the rest of the receipt is unaffected.
-        if (centered) usbDriver?.write(PrintCmd.SetAlignment(1))
         if (containsMalayalam(text)) {
-            printTextAsBitmap(text, centered)
+            printTextAsBitmap(text, center, textSize)
         } else {
             usbDriver?.write(PrintCmd.PrintString(text, 0))
         }
-        if (centered) usbDriver?.write(PrintCmd.SetAlignment(0))
     }
 
-    private fun printTextAsBitmap(text: String, centered: Boolean = false) {
+    private fun printTextAsBitmap(text: String, center: Boolean = false, textSize: Float = 24f) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 24f
+            this.textSize = textSize
         }
 
         // Must match the printer's actual dot width (same width the 32-char
@@ -67,13 +65,13 @@ class PrinterPlugin(
         val maxLineWidthPx = 256
         val padding = 10
 
-        // Lay the text out inside the padded area (so it isn't clipped on the
-        // right) and centre it within the bitmap when requested.
+        // Text width excludes the padding on both sides so wrapped lines are
+        // not clipped at the right edge, and centred text lands mid-bitmap.
         val layout = StaticLayout(
             text,
             paint,
             maxLineWidthPx - padding * 2,
-            if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL,
+            if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL,
             1f,
             0f,
             false
@@ -99,6 +97,57 @@ class PrinterPlugin(
             )
             // Fall back to the GB2312 path (renders as '?') rather than dropping the line silently.
             usbDriver?.write(PrintCmd.PrintString(text, 0))
+        }
+        bitmap.recycle()
+    }
+
+    // Prints the bill_image sent from Dart as encoded PNG/JPG bytes.
+    private fun printImage(imageBytes: ByteArray?) {
+        if (imageBytes == null || imageBytes.isEmpty()) {
+            Log.w("PrinterPlugin", "No bill image received, printing receipt without it")
+            return
+        }
+
+        val source = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+        if (source == null) {
+            Log.e("PrinterPlugin", "Bill image could not be decoded (${imageBytes.size} bytes)")
+            return
+        }
+        Log.d("PrinterPlugin", "Bill image decoded: ${source.width}x${source.height}")
+
+        // The printer ignores SetAlignment for images, so the logo is drawn in
+        // the middle of a white bitmap as wide as the paper (12 dots per char).
+        val paperWidth = lineChars * 12
+        val printWidth = 256
+        val left = (paperWidth - printWidth) / 2
+        val printHeight = (source.height * printWidth.toFloat() / source.width)
+            .toInt().coerceAtLeast(1)
+
+        // Draw onto white so transparent PNG areas don't print as black.
+        val bitmap = Bitmap.createBitmap(paperWidth, printHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(
+            source,
+            null,
+            Rect(left, 0, left + printWidth, printHeight),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        source.recycle()
+
+        val bytes = PrintCmd.PrintBitmap(bitmap)
+        if (bytes != null) {
+            // Full-width image: start at the left edge, then restore centring
+            // for the header text that follows.
+            usbDriver?.write(PrintCmd.SetAlignment(0))
+            val written = usbDriver?.write(bytes)
+            usbDriver?.write(PrintCmd.SetAlignment(1))
+            Log.d(
+                "PrinterPlugin",
+                "Bill image sent to printer (${paperWidth}x$printHeight, ${bytes.size} bytes, written=$written)"
+            )
+        } else {
+            Log.e("PrinterPlugin", "PrintBitmap failed for bill image (${paperWidth}x$printHeight)")
         }
         bitmap.recycle()
     }
@@ -168,6 +217,8 @@ val templePlace =  call.argument<String>("templePlace") ?: ""
 
                 val website =
                     call.argument<String>("website") ?: ""
+                val billImage =
+                    call.argument<ByteArray>("billImage")
                 val items =call.argument<List<Map<String, Any?>>>("items")
         ?: emptyList()
 
@@ -180,6 +231,7 @@ val templePlace =  call.argument<String>("templePlace") ?: ""
                     mode,
                     total,
                     website,
+                    billImage,
                     items
                 )
 
@@ -190,115 +242,111 @@ val templePlace =  call.argument<String>("templePlace") ?: ""
         }
     }
 
+    // Characters per line in the normal 12x24 font. 48 fits 80mm paper
+    // (576 dots); use 32 for 58mm paper.
+    private val lineChars = 48
+
+    private fun divider() = printLine("-".repeat(lineChars))
+
     private fun printTwoColumn(
         left: String,
         right: String
     ) {
+        val spaces = (lineChars - left.length - right.length).coerceAtLeast(1)
+        printLine(left + " ".repeat(spaces) + right)
+    }
 
-        val width = 32
+    // Same as printTwoColumn, with the left text in bold.
+    private fun printTwoColumnBoldLeft(left: String, right: String) {
+        val spaces = (lineChars - left.length - right.length).coerceAtLeast(1)
+        usbDriver?.write(PrintCmd.SetBold(1))
+        usbDriver?.write(PrintCmd.PrintString(left, 1))
+        usbDriver?.write(PrintCmd.SetBold(0))
+        usbDriver?.write(PrintCmd.PrintString(" ".repeat(spaces) + right, 0))
+    }
 
-        val spaces =
-            (width - left.length - right.length)
-                .coerceAtLeast(1)
+    // Address fields from the API contain \r\n line breaks and stray spaces;
+    // print each part on its own centred line.
+    private fun printCentredLines(text: String) {
+        text.split("\r\n", "\n", "\r")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { printLine(it, center = true) }
+    }
 
-        val line =
-            left + " ".repeat(spaces) + right
+    // 240.0 -> "240", 12.5 -> "12.50"
+    private fun formatAmount(value: Any?): String {
+        val number = value?.toString()?.toDoubleOrNull() ?: return value?.toString() ?: ""
+        return if (number % 1.0 == 0.0) number.toLong().toString() else String.format("%.2f", number)
+    }
 
-        printLine(line)
+    // Total always shows two decimals: 2370 -> "2370.00"
+    private fun formatTotal(value: Any?): String {
+        val number = value?.toString()?.toDoubleOrNull() ?: return value?.toString() ?: ""
+        return String.format(java.util.Locale.US, "%.2f", number)
     }
 
     private fun printReceipt(
         temple: String,
-    templeAddress: String,
-    templePlace: String,
-    billNo: String,
-    date: String,
-    mode: String,
-    total: String,
-    website: String,
-    items: List<Map<String, Any?>>
-) {
+        templeAddress: String,
+        templePlace: String,
+        billNo: String,
+        date: String,
+        mode: String,
+        total: String,
+        website: String,
+        billImage: ByteArray?,
+        items: List<Map<String, Any?>>
+    ) {
 
-  usbDriver?.write(PrintCmd.SetClean())
+        usbDriver?.write(PrintCmd.SetClean())
 
-printLine(temple.uppercase(), centered = true)
-printLine(templeAddress, centered = true)
-printLine(templePlace, centered = true)
+        // Logo and temple header are centred; everything below is left-aligned.
+        usbDriver?.write(PrintCmd.SetAlignment(1))
 
-usbDriver?.write(PrintCmd.PrintFeedline(1))
+        printImage(billImage)
 
-printLine("--------------------------------")
+        // Temple name in the smaller font: 9x17 printer font for English,
+        // 20px for Malayalam (drawn as a bitmap, so the printer font doesn't apply).
+        usbDriver?.write(PrintCmd.SetSizechar(0, 0, 0, 1))
+        printLine(temple.trim().uppercase(), center = true, textSize = 20f)
+        usbDriver?.write(PrintCmd.SetSizechar(0, 0, 0, 0))
+        printCentredLines(templeAddress)
+        printCentredLines(templePlace)
 
-    printTwoColumn(
-        "Bill No: $billNo",
-        date
-    )
+        usbDriver?.write(PrintCmd.SetAlignment(0))
 
-    printLine("--------------------------------")
+        usbDriver?.write(PrintCmd.PrintFeedline(1))
 
-    for (item in items) {
+        // Bill No / Date labels, then the values below them; bill number in bold.
+        printTwoColumn("Bill No", "Date")
+        printTwoColumnBoldLeft(billNo, date)
 
-        val deity =
-            item["deity"]?.toString() ?: ""
+        divider()
 
-        val pooja =
-            item["pooja"]?.toString() ?: ""
+        for (item in items) {
+            val product = item["pooja"]?.toString() ?: ""
+            val qty = item["qty"]?.toString() ?: ""
+            val rate = formatAmount(item["rate"])
+            val amount = formatAmount(item["amount"])
 
-        val qty =
-            item["qty"]?.toString() ?: ""
+            // Product name on its own line, then quantity x rate and the line amount.
+            printLine(product)
+            printTwoColumn("$qty x $rate", amount)
 
-        val rate =
-            item["rate"]?.toString() ?: ""
-
-        val poojaDate =
-            item["date"]?.toString() ?: ""
-
-        val address =
-            item["address"]?.toString() ?: ""
-
-        // Print deity name only
-        if (deity.isNotEmpty()) {
-            printLine(deity)
+            usbDriver?.write(PrintCmd.PrintFeedline(1))
         }
 
-        // Print pooja name, quantity and rate
-        if (pooja.isNotEmpty()) {
-           printLine("$pooja  $qty x Rs.$rate")
-       }
+        divider()
 
-        if (poojaDate.isNotEmpty()) {
-           printLine(poojaDate)
-        }
-
-        if (address.isNotEmpty()) {
-           printLine(address)
-        }
-
-        usbDriver?.write(
-            PrintCmd.PrintFeedline(1)
+        printTwoColumn(
+            "Mode: $mode",
+            "Total: Rs.${formatTotal(total)}"
         )
+
+        usbDriver?.write(PrintCmd.PrintFeedline(4))
+
+        usbDriver?.write(PrintCmd.PrintCutpaper(0))
     }
-
-    printLine("--------------------------------")
-
-    printTwoColumn(
-        "Mode: $mode",
-        "Total: Rs.$total"
-    )
-
-    usbDriver?.write(
-        PrintCmd.PrintFeedline(1)
-    )
-
-    printLine("Book Online $website")
-
-    usbDriver?.write(
-        PrintCmd.PrintFeedline(3)
-    )
-
-    usbDriver?.write(
-        PrintCmd.PrintCutpaper(0)
-    )
-}
 
 }

@@ -1,4 +1,4 @@
-package com.example.punnyam_kiosk_kadampuzha
+package com.example.bevco_app
 
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -17,6 +17,10 @@ class MainActivity : FlutterActivity() {
         } catch (e: RuntimeException) {
             null
         }
+
+        // Masung thermal printer, used by PrinterService in lib/print_service.dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masung_printer")
+            .setMethodCallHandler(PrinterPlugin(this))
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "punnyam_kiosk_kadampuzha/beep")
             .setMethodCallHandler { call, result ->
