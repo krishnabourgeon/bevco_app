@@ -33,9 +33,18 @@ class Product {
 class CartItem {
   final Product product;
   final int qty;
+  final List<String> serials; // scanned codes → serials sent to save-bill
 
-  const CartItem(this.product, {this.qty = 1});
+  const CartItem(this.product, {this.qty = 1, this.serials = const []});
 
   double get lineTotal => product.price * qty;
-  CartItem copyWith({int? qty}) => CartItem(product, qty: qty ?? this.qty);
+  // Lowering the qty drops the most recently scanned serials with it.
+  CartItem copyWith({int? qty, List<String>? serials}) {
+    final newQty = qty ?? this.qty;
+    return CartItem(
+      product,
+      qty: newQty,
+      serials: (serials ?? this.serials).take(newQty).toList(),
+    );
+  }
 }

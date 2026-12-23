@@ -127,6 +127,7 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
     updateRemovepoojaLoaderState(LoaderState.loading);
     notifyListeners();
     pooja[index].qty = newQty;
+    pooja[index].serials = pooja[index].serials.take(newQty).toList();
     grossamount = getGrossAmount(pooja);
     await getPreviewBill();
     updateRemovepoojaLoaderState(LoaderState.loaded);
@@ -153,6 +154,7 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
         merged.add(item);
       } else {
         existing.qty = (existing.qty ?? 1) + (item.qty ?? 1);
+        existing.serials = [...existing.serials, ...item.serials];
       }
     }
     pooja
@@ -214,6 +216,7 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
     String? star,
     String? rate,
     int? qty,
+    List<String> serials = const [],
   }) async {
     pooja.add(
       PoojaDetails(
@@ -236,6 +239,7 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
         rate: double.tryParse(rate ?? '0') ?? 0.0,
         starId: starid ?? 28,
         weekDays: null,
+        serials: serials,
       ),
     );
     for (var item in pooja) {
@@ -654,7 +658,14 @@ Future<void> getCounter() async {
           item.starId = 28;
         }
       }
+      // The bill is saved from the preview response, which doesn't carry the
+      // scanned serials - copy them over from the cart by product id.
+      final serialsById = {
+        for (final item in pooja)
+          if (item.serials.isNotEmpty) item.poojaId: item.serials,
+      };
       previewBillResponse?.data?.poojaDetails?.forEach((item) {
+        item.serials = serialsById[item.poojaId] ?? const [];
         item.date ??= item.fromDate ?? today;
         if (item.starId == null || item.starId == 0) {
           item.starId = 28;

@@ -1021,9 +1021,12 @@ void initState() {
 
     setState(() {
       if (index >= 0) {
-        _items[index] = _items[index].copyWith(qty: _items[index].qty + 1);
+        _items[index] = _items[index].copyWith(
+          qty: _items[index].qty + 1,
+          serials: [..._items[index].serials, barcode],
+        );
       } else {
-        _items.add(CartItem(product, qty: 1));
+        _items.add(CartItem(product, qty: 1, serials: [barcode]));
       }
     });
 
@@ -1254,6 +1257,7 @@ void initState() {
           poojaid: item.product.productId,
           rate: item.product.price.toString(),
           starid: 28,
+          serials: [if (i < item.serials.length) item.serials[i]],
         );
       }
     }

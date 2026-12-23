@@ -38,7 +38,14 @@ class SaveBillBody {
     data['paid_amount'] = paidAmount;
     data['transaction_id'] = transactionid;
     if (poojaDetails != null) {
-      data['pooja_details'] = poojaDetails!.map((v) => v.toJson()).toList();
+      // serials is added here, not in PoojaDetails.toJson, because that is
+      // also used for preview-bill.
+      data['pooja_details'] = poojaDetails!
+          .map((v) => {
+                ...v.toJson(),
+                if (v.serials.isNotEmpty) 'serials': v.serials,
+              })
+          .toList();
     }
     return data;
   }
@@ -67,6 +74,7 @@ class PoojaDetails {
   int? prasadamStatus;
   int? postalAmount;
   String? star;
+  List<String> serials;
   PoojaDetails({
     this.name,
     this.address,
@@ -90,8 +98,9 @@ class PoojaDetails {
     this.postalAmount,
     this.pooja,
     this.star,
+    this.serials = const [],
   });
-  PoojaDetails.fromJson(Map<String, dynamic> json) {
+  PoojaDetails.fromJson(Map<String, dynamic> json) : serials = const [] {
     name = json['name'];
     address = json['address'];
     starId = json['star_id'];
