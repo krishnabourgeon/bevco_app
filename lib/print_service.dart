@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:kiosk/receipt_image.dart';
 import 'package:kiosk/services/app_config.dart';
 
 class PrinterService {
@@ -20,30 +21,21 @@ class PrinterService {
     await _channel.invokeMethod('cutPaper');
   }
 
-  static Future<void> printReceipt({
-    String? temple,
-    String? templeAddress,
-    String? templePlace,
-    int? id,
-    String? today,
-    String? mode,
-    String? total,
-    String? website,
-    String? billImage,
-    List<Map<String, dynamic>>? items,
-  }) async {
-    await _channel.invokeMethod('printReceipt', {
-      'temple': temple,
-      'templeAddress': templeAddress,
-      'templePlace': templePlace,
-      'billNo': id.toString(),
-      'date': today,
-      'mode': mode,
-      'total': total,
-      'website': website,
-      'billImage': await _loadImageBytes(billImage),
-      'items': items,
+  // Throws if the printer does not accept the receipt.
+  static Future<void> printReceipt(ReceiptData data, {String? billImage}) async {
+    final logo = await _loadImageBytes(billImage) ?? await _defaultLogo();
+    final image = await ReceiptRenderer.render(data, logo: logo);
+    final printed = await _channel.invokeMethod<bool>('printReceiptImage', {
+      'width': image.width,
+      'dots': image.dots,
+      'bands': image.bandHeights(),
     });
+    if (printed != true) throw Exception('Printer did not accept the receipt');
+  }
+
+  static Future<Uint8List> _defaultLogo() async {
+    final data = await rootBundle.load('assets/images/bevco_logo.png');
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
   // bill_image from the API can be a full URL, a path relative to the

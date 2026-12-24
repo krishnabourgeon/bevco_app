@@ -42,12 +42,12 @@ const bool kUseDummyProducts = true;
 const dummyTestCart = <CartItem>[
   CartItem(
     Product(
-      barcode: '166482016',
-      name: 'MAGIC MOMENTS PREMIUM GRAIN VODKA 750 ML',
+      barcode: '130720119',
+      name: 'BACARDI LIMON ORIGINAL CITRUS RUM 750 ML',
       category: 'Beverages',
-      price: 1,
-      productId: 2449,
-      categoryId: 3,
+      price: 1580,
+      productId: 472,
+      categoryId: 2,
     ),
     qty: 1,
   ),

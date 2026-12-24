@@ -117,31 +117,15 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
     notifyListeners();
   }
 
-  // Changes the qty of the entry at [index] by [delta] (+1 / -1) and
-  // refreshes the preview. Qty never drops below 1 here - the Remove button
-  // takes the line out completely.
-  changePoojaQty({required int index, required int delta}) async {
-    if (index < 0 || index >= pooja.length) return;
-    final newQty = (pooja[index].qty ?? 1) + delta;
-    if (newQty < 1) return;
-    updateRemovepoojaLoaderState(LoaderState.loading);
-    notifyListeners();
-    pooja[index].qty = newQty;
-    pooja[index].serials = pooja[index].serials.take(newQty).toList();
-    grossamount = getGrossAmount(pooja);
-    await getPreviewBill();
-    updateRemovepoojaLoaderState(LoaderState.loaded);
-    notifyListeners();
-  }
-
-  // The same product scanned several times becomes one line with the qty
-  // summed. Muttarukkal/Coconut are left alone because they are paired by
+  // The same item booked several times becomes one line with the qty summed.
+  // Scanned products stay separate, one line per barcode. Muttarukkal/Coconut are left alone because they are paired by
   // position (see removeMuttarukkalGroup).
   void mergeDuplicatePooja() {
     final merged = <PoojaDetails>[];
     final byKey = <String, PoojaDetails>{};
     for (final item in pooja) {
-      if (item.poojaId == muttarukkalPoojaId ||
+      if (item.serials.isNotEmpty ||
+          item.poojaId == muttarukkalPoojaId ||
           item.poojaId == coconutPoojaId) {
         merged.add(item);
         continue;
@@ -154,7 +138,6 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
         merged.add(item);
       } else {
         existing.qty = (existing.qty ?? 1) + (item.qty ?? 1);
-        existing.serials = [...existing.serials, ...item.serials];
       }
     }
     pooja
@@ -191,6 +174,21 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
     notifyListeners();
   }
 
+  // The preview response doesn't carry the scanned serials. Hand them out by
+  // product id in cart order, one per unit, so that two lines of the same
+  // product each keep their own barcode.
+  static void copySerials(List<PoojaDetails> cart, List<PoojaDetails> bill) {
+    final serialsById = <int?, List<String>>{};
+    for (final item in cart) {
+      serialsById.putIfAbsent(item.poojaId, () => []).addAll(item.serials);
+    }
+    for (final item in bill) {
+      final left = serialsById[item.poojaId] ?? [];
+      item.serials = left.take(item.qty ?? 1).toList();
+      serialsById[item.poojaId] = left.skip(item.qty ?? 1).toList();
+    }
+  }
+
   double getGrossAmount(List<PoojaDetails> pooja) {
     double total = 0;
 
@@ -217,6 +215,9 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
     String? rate,
     int? qty,
     List<String> serials = const [],
+    double? mrp,
+    double? taxPercent,
+    String? sizeMl,
   }) async {
     pooja.add(
       PoojaDetails(
@@ -240,6 +241,9 @@ class HomeProvider extends ProviderHelperClass with ChangeNotifier {
         starId: starid ?? 28,
         weekDays: null,
         serials: serials,
+        mrp: mrp,
+        taxPercent: taxPercent,
+        sizeMl: sizeMl,
       ),
     );
     for (var item in pooja) {
@@ -658,14 +662,9 @@ Future<void> getCounter() async {
           item.starId = 28;
         }
       }
-      // The bill is saved from the preview response, which doesn't carry the
-      // scanned serials - copy them over from the cart by product id.
-      final serialsById = {
-        for (final item in pooja)
-          if (item.serials.isNotEmpty) item.poojaId: item.serials,
-      };
+      // The bill is saved from the preview response.
+      copySerials(pooja, previewBillResponse?.data?.poojaDetails ?? const []);
       previewBillResponse?.data?.poojaDetails?.forEach((item) {
-        item.serials = serialsById[item.poojaId] ?? const [];
         item.date ??= item.fromDate ?? today;
         if (item.starId == null || item.starId == 0) {
           item.starId = 28;

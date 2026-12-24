@@ -66,6 +66,7 @@ class AuthProvider extends ProviderHelperClass with ChangeNotifier {
     if (res.isValue) {
       LoginResponseModel loginResponseModel = res.asValue!.value;
       await SharedPreferenceHelper.saveToken(loginResponseModel.token ?? '');
+      await SharedPreferenceHelper.saveCashier(loginUsernameController.text);
 
       if (onSuccess != null) onSuccess();
       // updateLoadState(LoaderState.loaded);

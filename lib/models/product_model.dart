@@ -125,6 +125,44 @@ class ProductModel {
       };
 }
 
+/// How much of the product's group (e.g. Beer) one bill may contain.
+class BillLimit {
+  final int? groupId;
+  final String group;
+  final double? limitMl; // null when missing or not a limit in ml
+  final double? itemVolumeMl;
+
+  const BillLimit({
+    this.groupId,
+    this.group = '',
+    this.limitMl,
+    this.itemVolumeMl,
+  });
+
+  factory BillLimit.fromJson(Map<String, dynamic> json) {
+    double? positive(dynamic v) {
+      final value = _toDouble(v);
+      return value > 0 ? value : null;
+    }
+
+    final type = json["limit_type"]?.toString().trim().toLowerCase();
+    return BillLimit(
+      groupId: int.tryParse('${json["group_id"]}'),
+      group: json["group"]?.toString() ?? '',
+      limitMl: type == 'ml' ? positive(json["limit"]) : null,
+      itemVolumeMl: positive(json["item_volume_ml"]),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        "group_id": groupId,
+        "group": group,
+        "limit_type": limitMl == null ? null : 'ml',
+        "limit": limitMl,
+        "item_volume_ml": itemVolumeMl,
+      };
+}
+
 class Data {
   String productId;
   String barcode1;
@@ -133,10 +171,11 @@ class Data {
   String nameMal;
   double price;
   double mrp;
-  double taxRatePercent;
+  double? taxRatePercent; // null when the API doesn't send it
   dynamic unit;
   dynamic imageUrl;
   bool inStock;
+  BillLimit? billLimit; // null when the API doesn't send it
 
   Data({
     required this.productId,
@@ -150,6 +189,7 @@ class Data {
     required this.unit,
     required this.imageUrl,
     required this.inStock,
+    this.billLimit,
   });
 
   factory Data.fromJson(Map<String, dynamic> json) => Data(
@@ -160,10 +200,15 @@ class Data {
         nameMal: json["name_mal"]?.toString() ?? '',
         price: _toDouble(json["price"]),
         mrp: _toDouble(json["mrp"]),
-        taxRatePercent: _toDouble(json["tax_rate_percent"]),
+        taxRatePercent: json["tax_rate_percent"] == null
+            ? null
+            : _toDouble(json["tax_rate_percent"]),
         unit: json["unit"],
         imageUrl: json["image_url"],
         inStock: json["in_stock"] == true || json["in_stock"] == 1,
+        billLimit: json["bill_limit"] is Map<String, dynamic>
+            ? BillLimit.fromJson(json["bill_limit"])
+            : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -178,5 +223,6 @@ class Data {
         "unit": unit,
         "image_url": imageUrl,
         "in_stock": inStock,
+        "bill_limit": billLimit?.toJson(),
       };
 }

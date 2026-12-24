@@ -25,16 +25,27 @@ class SharedPreferenceHelper {
     return id;
   }
 
+  // Only the part before '@' is kept, so a staff email address is never
+  // printed on a customer's bill.
+  static Future<void> saveCashier(String username) async {
+    final name = username.trim().split('@').first;
+    AppConfig.cashier = name;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("cashier", name);
+  }
+
   static Future<String> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     String token = prefs.getString("token") ?? "";
     log(token);
     AppConfig.accessToken = token;
+    AppConfig.cashier = prefs.getString("cashier");
     return token;
   }
 
   static Future<void> clearWholeData() async {
     AppConfig.accessToken = null;
+    AppConfig.cashier = null;
     final prefs = await SharedPreferences.getInstance();
     prefs.clear();
   }

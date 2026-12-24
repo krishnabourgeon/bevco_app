@@ -885,6 +885,7 @@ import 'package:kiosk/models/product.dart';
 import 'package:kiosk/models/product_model.dart' as api;
 import 'package:kiosk/product_tile.dart';
 import 'package:kiosk/provider/homeprovider.dart';
+import 'package:kiosk/receipt_image.dart' show bottleSizeMl;
 import 'package:kiosk/view/billpreview.dart';
 import 'package:kiosk/view/homepage.dart';
 import 'package:kiosk/view/loginscreen.dart' show LoginScreen;
@@ -976,18 +977,25 @@ void initState() {
 
   // Maps the API response to the Product model used by the cart.
   // If your Product constructor differs, only this method needs changing.
-  Product _toProduct(api.Data d) => Product(
+  Product _toProduct(api.Data d, String scanned) => Product(
         productId: int.tryParse(d.productId) ?? 0,
-        barcode: d.barcode1,
+        barcode: scanned,
         name: d.name,
         price: d.price.toDouble(),
         categoryId: _bevcoCategoryId,
         category: _bevcoCategoryName,
+        mrp: d.mrp > 0 ? d.mrp : null,
+        taxPercent: d.taxRatePercent,
+        sizeMl: bottleSizeMl(d.billLimit?.itemVolumeMl ?? d.unit, d.name),
+        limitGroupId: d.billLimit?.groupId,
+        limitGroup: d.billLimit?.group,
+        limitMl: d.billLimit?.limitMl,
       );
 
   Future<void> _searchBarcode(String value) async {
     final barcode = value.trim();
     if (barcode.isEmpty) return;
+    if (_rejectIfAdded(barcode)) return;
 
     debugPrint('scanned: "$barcode"');
 
@@ -1012,33 +1020,27 @@ void initState() {
       return;
     }
 
-    final product = _toProduct(data);
+    // The same code may have been scanned again while this lookup was running.
+    if (_rejectIfAdded(barcode)) return;
 
-    // Match on product id, since a product can have two barcodes.
-    final index = _items.indexWhere(
-      (item) => item.product.productId == product.productId,
-    );
-
-    setState(() {
-      if (index >= 0) {
-        _items[index] = _items[index].copyWith(
-          qty: _items[index].qty + 1,
-          serials: [..._items[index].serials, barcode],
-        );
-      } else {
-        _items.add(CartItem(product, qty: 1, serials: [barcode]));
-      }
-    });
+    // Every barcode is its own item with qty 1, even for the same product.
+    final product = _toProduct(data, barcode);
+    setState(() => _items.add(CartItem(product, qty: 1, serials: [barcode])));
 
     _beep.invokeMethod('success');
     _snack('${product.name} added to list');
   }
 
+  // Each bottle has its own barcode, so a repeated code is the same bottle.
+  bool _rejectIfAdded(String barcode) {
+    if (!_items.any((item) => item.serials.contains(barcode))) return false;
+    _beep.invokeMethod('error');
+    _snack('Already added: $barcode');
+    return true;
+  }
+
   double get _subtotal => _items.fold(0, (s, i) => s + i.lineTotal);
   int get _count => _items.fold(0, (s, i) => s + i.qty);
-
-  void _setQty(int index, int qty) =>
-      setState(() => _items[index] = _items[index].copyWith(qty: qty));
 
   Future<void> _remove(int index) async {
     final ok = await showConfirmDialog(
@@ -1225,7 +1227,6 @@ void initState() {
                     separatorBuilder: (_, __) => 10.verticalSpace,
                     itemBuilder: (_, i) => ProductTile(
                       item: _items[i],
-                      onQtyChanged: (q) => _setQty(i, q),
                       onRemove: () => _remove(i),
                     ),
                   ),
@@ -1237,6 +1238,24 @@ void initState() {
 
   Future<void> _onContinue() async {
     if (_items.isEmpty || _loading) return;
+
+    final over = exceededLimit(_items);
+    if (over != null) {
+      _beep.invokeMethod('error');
+      await showConfirmDialog(
+        context,
+        title: '${over.group.isEmpty ? 'Limit' : '${over.group} limit'} is '
+            '${over.limitMl.toStringAsFixed(0)} ml per bill',
+        message: 'This bill has ${over.totalMl.toStringAsFixed(0)} ml'
+            '${over.group.isEmpty ? '' : ' of ${over.group}'}. '
+            'Please remove some items to continue.',
+        confirmLabel: 'OK',
+        icon: Icons.warning_amber_rounded,
+        showCancel: false,
+      );
+      return;
+    }
+
     final home = context.read<HomeProvider>();
 
     setState(() => _loading = true);
@@ -1258,6 +1277,9 @@ void initState() {
           rate: item.product.price.toString(),
           starid: 28,
           serials: [if (i < item.serials.length) item.serials[i]],
+          mrp: item.product.mrp,
+          taxPercent: item.product.taxPercent,
+          sizeMl: item.product.sizeMl,
         );
       }
     }

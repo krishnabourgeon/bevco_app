@@ -47,7 +47,12 @@ flutter:
     - assets/images/
     - assets/fonts/NotoSansMalayalam-Regular.ttf
 
-  # fonts:
+  fonts:
+    - family: NotoSerif
+      fonts:
+        - asset: assets/fonts/NotoSerif-Regular.ttf
+        - asset: assets/fonts/NotoSerif-Bold.ttf
+          weight: 700
   #   - family: ShipporiAntiqueB1
   #     fonts:
   #       - asset: assets/fonts/ShipporiAntiqueB1-Regular.ttf

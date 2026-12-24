@@ -7,13 +7,11 @@ import 'package:kiosk/models/product.dart';
 
 class ProductTile extends StatelessWidget {
   final CartItem item;
-  final ValueChanged<int> onQtyChanged;
   final VoidCallback onRemove;
 
   const ProductTile({
     super.key,
     required this.item,
-    required this.onQtyChanged,
     required this.onRemove,
   });
 
@@ -68,7 +66,7 @@ Widget build(BuildContext context) {
               ),
             ),
             10.horizontalSpace,
-            _QtyStepper(qty: item.qty, onChanged: onQtyChanged),
+            _QtyBadge(qty: item.qty),
             20.horizontalSpace,
             _RemoveButton(onPressed: onRemove),
           ],
@@ -147,7 +145,7 @@ Widget build(BuildContext context) {
               child: Text('${rupees(item.product.price)} each',
                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
             ),
-            _QtyStepper(qty: item.qty, onChanged: onQtyChanged),
+            _QtyBadge(qty: item.qty),
             Expanded(
               child: Text(rupees(item.lineTotal),
                   textAlign: TextAlign.right,
@@ -172,7 +170,7 @@ Widget build(BuildContext context) {
           child: Text('${rupees(item.product.price)} each',
               style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
         ),
-        _QtyStepper(qty: item.qty, onChanged: onQtyChanged),
+        _QtyBadge(qty: item.qty),
         SizedBox(
           width: 100,
           child: Text(rupees(item.lineTotal),
@@ -212,44 +210,21 @@ class _RemoveButton extends StatelessWidget {
   }
 }
 
-class _QtyStepper extends StatelessWidget {
+class _QtyBadge extends StatelessWidget {
   final int qty;
-  final ValueChanged<int> onChanged;
-  const _QtyStepper({required this.qty, required this.onChanged});
-
-  Widget _btn(IconData icon, Color color, VoidCallback onTap) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.all(7),
-          child: Icon(icon, size: 18, color: color),
-        ),
-      );
+  const _QtyBadge({required this.qty});
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.border),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Quantity never goes below 1. Use the X button to remove a product.
-          _btn(Icons.remove, qty > 1 ? AppColors.primary : AppColors.border, () {
-            if (qty > 1) onChanged(qty - 1);
-          }),
-          SizedBox(
-            width: 28,
-            child: Text('$qty',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textDark)),
-          ),
-          _btn(Icons.add, AppColors.primary, () => onChanged(qty + 1)),
-        ],
-      ),
+      child: Text('$qty',
+          style: const TextStyle(
+              fontWeight: FontWeight.w700, color: AppColors.textDark)),
     );
   }
-
 }

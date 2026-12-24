@@ -6,6 +6,7 @@ class AppConfig {
   // static String baseUrl = "http://kadampuzhakioskapp.templesoftware.in/public/api/";
   static String? accessToken;
   static String? counterID;
+  static String? cashier; // login name, printed on the bill
   static int? customerId;
   static String? customerName;
   static String? customerNumber;

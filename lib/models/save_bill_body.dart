@@ -75,6 +75,10 @@ class PoojaDetails {
   int? postalAmount;
   String? star;
   List<String> serials;
+  // Printed on the bill only, never sent to the API.
+  double? mrp;
+  double? taxPercent;
+  String? sizeMl;
   PoojaDetails({
     this.name,
     this.address,
@@ -99,6 +103,9 @@ class PoojaDetails {
     this.pooja,
     this.star,
     this.serials = const [],
+    this.mrp,
+    this.taxPercent,
+    this.sizeMl,
   });
   PoojaDetails.fromJson(Map<String, dynamic> json) : serials = const [] {
     name = json['name'];

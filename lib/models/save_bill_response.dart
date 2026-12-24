@@ -80,40 +80,93 @@ class Temple {
 
 class Summary {
   int? id;
+  String? billNo;
+  String? erpInvoiceNo;
   String? billDate;
   String? mode;
   String? counter;
   String? devotee;
   String? total;
   String? paidAMount;
+  String? netTotal;
+  String? totalCess;
+  List<BillTaxGroup>? taxGroups; // null when the server did not send it
   Summary(
       {this.id,
+      this.billNo,
+      this.erpInvoiceNo,
       this.billDate,
       this.mode,
       this.counter,
       this.devotee,
       this.total,
-      this.paidAMount});
+      this.paidAMount,
+      this.netTotal,
+      this.totalCess,
+      this.taxGroups});
   Summary.fromJson(Map<String, dynamic> json) {
     id = json['id'];
+    billNo = json['bill_no']?.toString().trim();
+    erpInvoiceNo = json['erp_invoice_no']?.toString().trim();
     billDate = json['bill_date'];
     mode = json['mode'];
     counter = json['counter'];
     devotee = json['devotee'];
-    total = json['total'];
-    paidAMount = json['recv_amt'];
+    total = json['total']?.toString();
+    paidAMount = json['recv_amt']?.toString();
+    netTotal = json['net_total']?.toString();
+    totalCess = json['total_cess']?.toString();
+    final groups = json['tax_groups'];
+    if (groups is List) {
+      taxGroups = groups
+          .whereType<Map<String, dynamic>>()
+          .map(BillTaxGroup.fromJson)
+          .toList();
+    }
   }
+  /// Number printed on the bill: the ERP invoice number, else the bill number
+  /// or id if the server did not send one.
+  String get invoiceNo {
+    for (final number in [erpInvoiceNo, billNo]) {
+      if (number != null && number.isNotEmpty) return number;
+    }
+    return '${id ?? ''}';
+  }
+
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['id'] = id;
+    data['bill_no'] = billNo;
+    data['erp_invoice_no'] = erpInvoiceNo;
     data['bill_date'] = billDate;
     data['mode'] = mode;
     data['counter'] = counter;
     data['devotee'] = devotee;
     data['total'] = total;
     data['recv_amt'] = paidAMount;
+    data['net_total'] = netTotal;
+    data['total_cess'] = totalCess;
+    data['tax_groups'] = taxGroups?.map((g) => g.toJson()).toList();
     return data;
   }
+}
+
+/// Bill totals for one tax rate.
+class BillTaxGroup {
+  String? taxPercent;
+  String? netAmount;
+  String? taxAmount;
+  BillTaxGroup({this.taxPercent, this.netAmount, this.taxAmount});
+  BillTaxGroup.fromJson(Map<String, dynamic> json) {
+    taxPercent = json['tax_percent']?.toString();
+    netAmount = json['net_amount']?.toString();
+    taxAmount = json['tax_amount']?.toString();
+  }
+  Map<String, dynamic> toJson() => {
+        'tax_percent': taxPercent,
+        'net_amount': netAmount,
+        'tax_amount': taxAmount,
+      };
 }
 
 class Details {
@@ -130,6 +183,8 @@ class Details {
   String? time;
   String? date;
   String? amount;
+  String? tax; // tax rate in percent, e.g. 251
+  String? cess; // cess amount in rupees for the whole line
   Details(
       {this.name,
       this.address,
@@ -143,7 +198,9 @@ class Details {
       this.rate,
       this.time,
       this.date,
-      this.amount});
+      this.amount,
+      this.tax,
+      this.cess});
   Details.fromJson(Map<String, dynamic> json) {
     name = json['name'];
     address = json['address'];
@@ -153,11 +210,14 @@ class Details {
     deityMal = json['deity_mal'];
     pooja = json['pooja'];
     poojaMal = json['pooja_mal'];
-    qty = json['qty'];
-    rate = json['rate'];
+    qty = json['qty']?.toString();
+    rate = json['rate']?.toString();
     time = json['time'];
     date = json['date'];
-    amount = json['amount'];
+    amount = json['amount']?.toString();
+    // May be missing, null, a number or text.
+    tax = (json['tax_percent'] ?? json['tax'])?.toString();
+    cess = (json['cess_amount'] ?? json['cess'])?.toString();
   }
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
@@ -174,6 +234,8 @@ class Details {
     data['time'] = time;
     data['date'] = date;
     data['amount'] = amount;
+    data['tax_percent'] = tax;
+    data['cess_amount'] = cess;
     return data;
   }
 }

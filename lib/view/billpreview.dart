@@ -2566,6 +2566,9 @@ import 'package:kiosk/fontpallate.dart';
 import 'package:kiosk/models/save_bill_body.dart';
 import 'package:kiosk/print_service.dart';
 import 'package:kiosk/provider/homeprovider.dart';
+import 'package:kiosk/receipt_image.dart';
+import 'package:kiosk/receipt_lines.dart';
+import 'package:kiosk/services/app_config.dart';
 import 'package:kiosk/services/app_exceptions.dart';
 import 'package:kiosk/services/helpers.dart';
 import 'package:kiosk/services/provider_helper_class.dart';
@@ -2959,33 +2962,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
         if (connected) {
           try {
-            final templeData = home.saveBillResponse?.temple;
-
-            // Malayalam selected (lanid != 1) and a translated name is
-            // available - otherwise fall back to the English name.
-            final templeName =
-                widget.lanid != 1 && (templeData?.nameMal?.isNotEmpty ?? false)
-                    ? templeData!.nameMal
-                    : templeData?.name;
-
-            final billDate = home.saveBillResponse?.summary?.billDate;
-            final formatted = (billDate != null && billDate.isNotEmpty)
-                ? DateFormat('dd-MM-yyyy HH:mm:ss')
-                    .format(DateTime.parse(billDate))
-                : DateFormat('dd-MM-yyyy HH:mm:ss').format(DateTime.now());
-
-            await PrinterService.printReceipt(
-              temple: templeName,
-              templeAddress: templeData?.addressLine1 ?? '',
-              templePlace: templeData?.addressLine2 ?? '',
-              today: formatted,
-              id: home.saveBillResponse?.summary?.id,
-              mode: home.saveBillResponse?.summary?.mode?.toString(),
-              total: home.saveBillResponse?.summary?.total?.toString(),
-              website: templeData?.website ?? '',
-              billImage: home.saveBillResponse?.billimage,
-              items: _mergePrintItems(home.pooja),
-            );
+            await _printBill(home);
           } catch (e, st) {
             debugPrint("Print error: $e");
             debugPrintStack(stackTrace: st);
@@ -3073,42 +3050,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
         if (connected) {
           try {
-            final templeData = home.saveBillResponse?.temple;
-
-            // Malayalam selected (lanid != 1) and a translated name is
-            // available - otherwise fall back to the English name.
-            final templeName =
-                widget.lanid != 1 && (templeData?.nameMal?.isNotEmpty ?? false)
-                    ? templeData!.nameMal
-                    : templeData?.name;
-
-            final billDate = home.saveBillResponse?.summary?.billDate;
-            final formatted = (billDate != null && billDate.isNotEmpty)
-                ? DateFormat('dd-MM-yyyy HH:mm:ss')
-                    .format(DateTime.parse(billDate))
-                : DateFormat('dd-MM-yyyy HH:mm:ss').format(DateTime.now());
-
-            await PrinterService.printReceipt(
-              temple: templeName,
-              templeAddress: templeData?.addressLine1 ?? '',
-              templePlace: templeData?.addressLine2 ?? '',
-              today: formatted,
-              id: home.saveBillResponse?.summary?.id,
-              mode: home.saveBillResponse?.summary?.mode?.toString(),
-              total: home.saveBillResponse?.summary?.total?.toString(),
-              website: templeData?.website ?? '',
-              billImage: home.saveBillResponse?.billimage,
-              items: home.pooja
-                  .map((p) => {
-                        "deity": p.diety,
-                        "pooja": p.pooja,
-                        "qty": p.qty,
-                        "rate": p.rate,
-                        "date": p.date,
-                        "address": p.address,
-                      })
-                  .toList(),
-            );
+            await _printBill(home);
           } catch (e, st) {
             debugPrint("Print error: $e");
             debugPrintStack(stackTrace: st);
@@ -3140,81 +3082,55 @@ class _PreviewScreenState extends State<PreviewScreen> {
   // ---------- Qty / line total helpers ----------
   int _qtyOf(dynamic item) => int.tryParse("${item?.qty}") ?? 1;
 
-  // Qty with - / + buttons; - stops at 1 (the Remove button takes the line
-  // out). Muttarukkal/Coconut are a fixed pair, so they only show the qty.
-  Widget _buildQtyStepper({
-    required HomeProvider home,
-    required int index,
-    required int qty,
-    required bool editable,
-  }) {
-    final busy = home.poojaremoveloader == LoaderState.loading;
-
-    Widget stepButton(IconData icon, bool enabled, VoidCallback onTap) {
-      return InkWell(
-        onTap: enabled && !busy ? onTap : null,
-        borderRadius: BorderRadius.circular(40.r),
-        child: Container(
-          width: 70.w,
-          height: 70.w,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: enabled ? HexColor("#D97000") : HexColor("#C9BEBE"),
-          ),
-          child: Icon(icon, color: Colors.white, size: 45.w),
-        ),
-      );
-    }
-
-    final qtyText = Text("$qty", style: Fontpalette.black45600)
-        .symmetricPadding(vertical: 5.h, horizontal: 25.w);
-
-    if (!editable) {
-      return Container(
-        decoration: BoxDecoration(
-          color: HexColor("#FDEFD3"),
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: qtyText,
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        stepButton(
-          Icons.remove,
-          qty > 1,
-          () => home.changePoojaQty(index: index, delta: -1),
-        ),
-        qtyText,
-        stepButton(
-          Icons.add,
-          true,
-          () => home.changePoojaQty(index: index, delta: 1),
-        ),
-      ],
+  Widget _buildQtyBadge(int qty) {
+    return Container(
+      decoration: BoxDecoration(
+        color: HexColor("#FDEFD3"),
+        borderRadius: BorderRadius.circular(20.r),
+      ),
+      child: Text("$qty", style: Fontpalette.black45600)
+          .symmetricPadding(vertical: 5.h, horizontal: 25.w),
     );
   }
 
-  // Same product scanned more than once prints as a single line.
-  List<Map<String, dynamic>> _mergePrintItems(List<PoojaDetails> items) {
-    final merged = <String, Map<String, dynamic>>{};
-    for (final p in items) {
-      final rate = num.tryParse(p.rate?.toString() ?? '') ?? 0;
-      final qty = p.qty ?? 1;
-      final key = "${p.poojaId ?? p.pooja}|$rate";
-      final line = merged.putIfAbsent(key, () => {
-            "pooja": p.pooja ?? '',
-            "qty": 0,
-            "rate": rate,
-          });
-      line["qty"] = (line["qty"] as int) + qty;
-    }
-    for (final line in merged.values) {
-      line["amount"] = (line["qty"] as int) * (line["rate"] as num);
-    }
-    return merged.values.toList();
+  Future<void> _printBill(HomeProvider home) async {
+    final bill = home.saveBillResponse;
+    final outlet = bill?.temple;
+    final summary = bill?.summary;
+
+    // Malayalam selected (lanid != 1) and a translated name is available -
+    // otherwise fall back to the English name.
+    final useMalayalam =
+        widget.lanid != 1 && (outlet?.nameMal?.isNotEmpty ?? false);
+
+    // Address fields contain \r\n line breaks and stray commas/spaces.
+    final address = [outlet?.addressLine1, outlet?.addressLine2]
+        .expand((line) => (line ?? '').split(RegExp(r'[\r\n]+')))
+        .map((part) => part.trim().replaceAll(RegExp(r',+$'), ''))
+        .where((part) => part.isNotEmpty)
+        .join(', ');
+
+    final billDate = DateTime.tryParse(summary?.billDate ?? '');
+    final lines = buildReceiptLines(home.pooja, bill?.details);
+
+    await PrinterService.printReceipt(
+      ReceiptData(
+        outletName: (useMalayalam ? outlet?.nameMal : outlet?.name) ?? '',
+        address: address,
+        invoiceNo: summary?.invoiceNo ?? '',
+        date: DateFormat('dd/MM/yyyy HH:mm:ss')
+            .format(billDate ?? DateTime.now()),
+        paymentMode: summary?.mode ?? '',
+        tax: serverTax(summary),
+        cess: parseReceiptNumber(summary?.totalCess),
+        grandTotal: parseReceiptNumber(summary?.total) ??
+            lines.fold<double>(0, (sum, line) => sum + line.amount),
+        terminal: summary?.counter ?? '',
+        cashier: AppConfig.cashier ?? '',
+        lines: lines,
+      ),
+      billImage: bill?.billimage,
+    );
   }
 
   double _rateOf(dynamic item) => double.tryParse("${item?.rate}") ?? 0;
@@ -3348,14 +3264,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
                                             ),
                                             10.horizontalSpace,
                                             // Qty badge
-                                            _buildQtyStepper(
-                                              home: home,
-                                              index: index,
-                                              qty: qty,
-                                              editable: item?.poojaId !=
-                                                      HomeProvider.muttarukkalPoojaId &&
-                                                  item?.poojaId != HomeProvider.coconutPoojaId,
-                                            ),
+                                            _buildQtyBadge(qty),
                                             20.horizontalSpace,
                                             // The Coconut line is always added
                                             // together with its Muttarukkal line
@@ -3475,9 +3384,9 @@ class _PreviewScreenState extends State<PreviewScreen> {
                         valueListenable: isEnabled,
                         builder: (context, value, child) => InkWell(
                           // With payment (Worldline):
-                        onTap: () => _onContinuePressedWithPayment(home),
+                        //onTap: () => _onContinuePressedWithPayment(home),
                           // Testing without payment (no-payment flow is commented out above):
-                          // onTap: () => _onContinuePressed(home),
+                           onTap: () => _onContinuePressed(home),
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(27.r),
